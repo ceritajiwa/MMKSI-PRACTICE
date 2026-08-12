@@ -92,10 +92,14 @@ PITCH_KRITERIA = ("penggunaan FAB (feature-advantage-benefit), menjawab keberata
 
 # ---------- FUNGSI GEMINI ----------
 
+# Model yang dipakai. Jika suatu hari Google mempensiunkan model ini (error 404),
+# cukup ganti baris ini dengan nama model terbaru dari https://ai.google.dev/gemini-api/docs/models
+MODEL = "gemini-3.5-flash"
+
 def ask_gemini(messages):
     api_key = st.secrets["GEMINI_API_KEY"].strip().strip('"').strip("'")
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
-           "gemini-2.0-flash:generateContent?key=" + api_key)
+           + MODEL + ":generateContent?key=" + api_key)
     contents = [{"role": ("user" if m["role"] == "user" else "model"),
                  "parts": [{"text": m["content"]}]} for m in messages]
     try:
