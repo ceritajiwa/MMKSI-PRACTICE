@@ -5,12 +5,15 @@
 
 import streamlit as st
 import requests
+import time
 
 st.set_page_config(page_title="AI Practice — Mitsubishi Training", page_icon="🚗", layout="centered")
 
-# Model yang dipakai. Jika suatu hari Google mempensiunkan model ini (error 404),
-# cukup ganti baris ini dengan nama model terbaru dari https://ai.google.dev/gemini-api/docs/models
-MODEL = "gemini-3.5-flash"
+# Model yang dipakai, urut dari yang utama ke cadangan.
+# Jika model utama sedang sibuk (error 503/429), aplikasi otomatis mencoba ulang
+# lalu pindah ke model berikutnya. Jika suatu hari ada yang dipensiunkan (404),
+# ganti namanya dengan model terbaru dari https://ai.google.dev/gemini-api/docs/models
+MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
 
 # ---------- PERAN AI PER MENU ----------
 # Skenario tidak lagi diprogram satu per satu — peserta mengetiknya bebas.
@@ -90,21 +93,36 @@ EVAL_PROMPT = (
 
 def ask_gemini(messages):
     api_key = st.secrets["GEMINI_API_KEY"].strip().strip('"').strip("'")
-    url = ("https://generativelanguage.googleapis.com/v1beta/models/"
-           + MODEL + ":generateContent?key=" + api_key)
     contents = [{"role": ("user" if m["role"] == "user" else "model"),
                  "parts": [{"text": m["content"]}]} for m in messages]
-    try:
-        r = requests.post(url, json={"contents": contents}, timeout=60)
-    except requests.RequestException as e:
-        st.error("Tidak bisa menghubungi server Gemini: " + type(e).__name__)
-        st.stop()
-    if r.status_code != 200:
-        # tampilkan langsung ke layar (bukan exception) agar tidak disensor Streamlit
-        st.error(f"Gemini menjawab error {r.status_code}")
-        st.code(r.text[:600])
-        st.stop()
-    return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+    last_error = None
+    for model in MODELS:
+        url = ("https://generativelanguage.googleapis.com/v1beta/models/"
+               + model + ":generateContent?key=" + api_key)
+        for attempt in range(2):  # tiap model dicoba maksimal 2x
+            try:
+                r = requests.post(url, json={"contents": contents}, timeout=60)
+            except requests.RequestException as e:
+                last_error = f"koneksi: {type(e).__name__}"
+                time.sleep(2)
+                continue
+            if r.status_code == 200:
+                return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            last_error = f"error {r.status_code} ({model}): {r.text[:200]}"
+            if r.status_code in (429, 503):  # sibuk / kena batas sesaat → tunggu, coba lagi
+                time.sleep(4)
+                continue
+            if r.status_code == 404:  # model tidak ada → langsung ke model cadangan
+                break
+            # error lain (400 key salah, 403, dst) → tampilkan, tidak perlu coba model lain
+            st.error(f"Gemini menjawab error {r.status_code}")
+            st.code(r.text[:600])
+            st.stop()
+    # semua model gagal karena sibuk/koneksi
+    st.error("Server AI sedang sibuk. Tunggu 1-2 menit lalu kirim ulang pesan Anda.")
+    if last_error:
+        st.code(last_error)
+    st.stop()
 
 
 # ---------- UI ----------
