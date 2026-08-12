@@ -98,10 +98,16 @@ def ask_gemini(messages):
            "gemini-2.0-flash:generateContent?key=" + api_key)
     contents = [{"role": ("user" if m["role"] == "user" else "model"),
                  "parts": [{"text": m["content"]}]} for m in messages]
-    r = requests.post(url, json={"contents": contents}, timeout=60)
+    try:
+        r = requests.post(url, json={"contents": contents}, timeout=60)
+    except requests.RequestException as e:
+        st.error("Tidak bisa menghubungi server Gemini: " + type(e).__name__)
+        st.stop()
     if r.status_code != 200:
-        # jangan sertakan URL/key dalam pesan error; tampilkan kode & pesan dari Google saja
-        raise RuntimeError(f"Gemini menjawab error {r.status_code}: {r.text[:300]}")
+        # tampilkan langsung ke layar (bukan exception) agar tidak disensor Streamlit
+        st.error(f"Gemini menjawab error {r.status_code}")
+        st.code(r.text[:600])
+        st.stop()
     return r.json()["candidates"][0]["content"]["parts"][0]["text"]
 
 
