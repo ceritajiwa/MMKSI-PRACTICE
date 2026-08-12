@@ -93,13 +93,15 @@ PITCH_KRITERIA = ("penggunaan FAB (feature-advantage-benefit), menjawab keberata
 # ---------- FUNGSI GEMINI ----------
 
 def ask_gemini(messages):
-    api_key = st.secrets["GEMINI_API_KEY"]
+    api_key = st.secrets["GEMINI_API_KEY"].strip().strip('"').strip("'")
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
            "gemini-2.0-flash:generateContent?key=" + api_key)
     contents = [{"role": ("user" if m["role"] == "user" else "model"),
                  "parts": [{"text": m["content"]}]} for m in messages]
     r = requests.post(url, json={"contents": contents}, timeout=60)
-    r.raise_for_status()
+    if r.status_code != 200:
+        # jangan sertakan URL/key dalam pesan error; tampilkan kode & pesan dari Google saja
+        raise RuntimeError(f"Gemini menjawab error {r.status_code}: {r.text[:300]}")
     return r.json()["candidates"][0]["content"]["parts"][0]["text"]
 
 
